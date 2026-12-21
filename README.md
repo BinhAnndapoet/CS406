@@ -185,3 +185,23 @@ M4 nhỉnh hơn M0 khoảng **0,02 điểm phần trăm** ở mAP@50–95 nhưng
 | `libGL.so.1` hoặc lỗi import `cv2` | Kiểm tra [packages.txt](./packages.txt) ở gốc repository và nhật ký cài đặt. Xem [hướng dẫn OpenCV của Streamlit](https://docs.streamlit.io/knowledge-base/dependencies/libgl). |
 | Lỗi CUDA hoặc thiếu bộ nhớ | Chọn `cpu`, thử một phương pháp trước và xem nhật ký trong **Manage app**. |
 | `Protocol changed` | Giữ nguyên tham số giữa `val` và `test`, hoặc bắt đầu thí nghiệm khác trong thư mục `--runs` mới. |
+
+## 7. Chạy nhanh trên Windows với VS Code
+
+Mở thư mục dự án trong VS Code, chọn **Terminal → New Terminal** và dùng **PowerShell**. Chạy các lệnh tại thư mục chứa [app.py](./app.py) và [requirements.txt](./requirements.txt).
+
+**Chỉ lần đầu:** Tạo môi trường ảo và cài thư viện. Ví dụ này dùng Python 3.13. Nếu dùng Python 3.11 như ở mục 1, thay `-3.13` bằng `-3.11`. Nếu đã cài theo mục 1, bỏ qua bước này.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+**Mỗi lần chạy:** Khởi động ứng dụng bằng lệnh sau, không cần kích hoạt môi trường ảo:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Mở địa chỉ **Local URL** trong terminal (thường là [http://localhost:8501](http://localhost:8501)). Dùng ảnh mẫu, chọn **M0 · Ảnh gốc** rồi nhấn **Phân tích ảnh** để kiểm tra. Khi dùng xong, nhấn **Ctrl + C** trong terminal để dừng ứng dụng.
