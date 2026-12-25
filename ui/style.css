@@ -121,6 +121,8 @@ h2.ll-panel-title:before {
 .st-key-viewer :is([class*="st-key-zoom_"],[class*="st-key-save_"]) button {color:#3a5568;background:white;border-color:#dae3e9;border-radius:10px;width:39px;}
 .st-key-viewer :is([class*="st-key-zoom_"],[class*="st-key-save_"]) button:hover {color:var(--teal);background:#effaf9;}
 .st-key-view_mode {padding:12px 16px;}
+.st-key-comparison {padding:0 16px 12px; justify-content:space-between;}
+.ll-tag.ll-pred i {background:#ff8f2b;}
 .st-key-viewer [data-testid="stCaptionContainer"] {padding:0 18px 16px;}
 .st-key-viewer:has(.st-key-film_1) {--film:320px;}
 .st-key-viewer:has(.st-key-film_1) .ll-file:before {display:none;}
@@ -135,15 +137,16 @@ h2.ll-panel-title:before {
   .st-key-controls {padding:22px 18px;}
   .st-key-workspace > [data-testid="stLayoutWrapper"] > .stHorizontalBlock {gap:17px;}
   .st-key-controls .ll-privacy {font-size:12px;}
-  .st-key-viewer:has(.st-key-film_1) .stColumn {min-width:100%;}
+  .st-key-viewer:has(.st-key-film_1) {--film:260px;}
 }
 @media (max-width:900px){
   .st-key-workspace > [data-testid="stLayoutWrapper"] > .stHorizontalBlock > .stColumn {width:100%;flex:1 1 100%; min-width:100%;}
   .st-key-viewer {--film:min(440px,69vw);}
-  .st-key-viewer:has(.st-key-film_1) {--film:min(400px, 72vw);}
+  .st-key-viewer:has(.st-key-film_1) {--film:min(360px, 42vw);}
   .ll-brand small {display:none;}
 }
 @media (max-width:600px){
+  .st-key-viewer:has(.st-key-film_1) {--film:min(400px, 72vw);}
   [data-testid="stMainBlockContainer"] {padding-inline:15px;}
   .st-key-navigation {min-height:62px;gap:12px;}
   .st-key-navigation button p {font-size:0;}

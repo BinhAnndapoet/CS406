@@ -27,6 +27,28 @@ LABELS = {
 MODES = ["Ảnh gốc", "Sau xử lý", "Kết quả"]
 
 
+@st.cache_data(show_spinner=False)
+def sample_boxes(sample):
+    manifest = sample.parent.parent / "_prepared/manifest.json"
+    sample_id = sample.stem.removeprefix("M0_").removesuffix("_original")
+    try:
+        records = read_json(manifest)["records"]
+        return next((r["boxes"] for r in records if r["id"] == sample_id), None)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def draw_ground_truth(image, boxes):
+    canvas = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image.copy()
+    h, w = image.shape[:2]
+    stroke = max(2, round(max(h, w) / 300))
+    for cx, cy, bw, bh in boxes:
+        start = (round((cx - bw / 2) * w), round((cy - bh / 2) * h))
+        end = (round((cx + bw / 2) * w), round((cy + bh / 2) * h))
+        cv2.rectangle(canvas, start, end, (100, 235, 36), stroke, cv2.LINE_AA)
+    return canvas
+
+
 @st.cache_resource(show_spinner=False)
 def load_model(path, expected_hash):
     from ultralytics import YOLO
@@ -88,45 +110,78 @@ def expand_image(image, caption):
              width="stretch", caption=caption, output_format="PNG")
 
 
-def viewer(gray, filename, methods, results):
+def viewer(gray, filename, methods, results, boxes=None):
     with st.container(key="viewer"):
         mode = MODES[0]
         if results:
             mode = st.segmented_control(
-                "Chế độ xem", MODES, default=MODES[2], required=True, key="view_mode",
+                "Chế độ xem", MODES, required=True, key="view_mode",
                 label_visibility="collapsed", width="stretch",
-            )
-        images = [gray] if mode == MODES[0] else [
-            result[0 if mode == MODES[1] else 1] for result in results
-        ]
-        panes = st.columns(len(images), gap="small") if len(images) > 1 else [st.container(gap=None)]
-        for i, (pane, image) in enumerate(zip(panes, images)):
-            title = mode if len(images) == 1 else method_label(methods[i])
+            ) or MODES[2]
+        selected = list(range(len(methods)))
+        overlay = split = False
+        if mode == MODES[2] and boxes is not None:
+            with st.container(key="comparison", horizontal=True, vertical_alignment="center"):
+                if len(methods) > 1:
+                    codes = [method_code(run) for run in methods]
+                    choice = st.segmented_control(
+                        "Kết quả cần xem", codes + ["Hai phương pháp"], default=codes[0],
+                        required=True, label_visibility="collapsed", key="comparison_method",
+                    )
+                    if choice in codes:
+                        selected = [codes.index(choice)]
+                overlay = st.toggle("Chồng khung Ground Truth", key="overlay_gt")
+                split = len(selected) == 1 and not overlay
+
+        # Each pane owns its label and download, independent of the method order.
+        films = []
+        if mode == MODES[0]:
+            films.append((gray, mode, filename, f"{gray.shape[1]} × {gray.shape[0]} px", "original"))
+        elif mode in (MODES[1], MODES[2]):
+            for index in selected:
+                run = methods[index]
+                processed, prediction, count, elapsed = results[index]
+                title = mode if len(selected) == 1 else method_code(run)
+                if mode == MODES[1]:
+                    image = processed
+                    meta = f"{image.shape[1]} × {image.shape[0]} px"
+                else:
+                    image = draw_ground_truth(prediction, boxes) if overlay else prediction
+                    meta = f"{count} vùng vượt ngưỡng · {elapsed} ms"
+                export = f"{run.name}-{MODES.index(mode)}" + ("-gt" if overlay else "")
+                films.append((image, title, method_label(run), meta, export))
+        if split:
+            films.append((draw_ground_truth(gray, boxes), "Ground Truth", "Ground Truth · RSNA",
+                          f"{len(boxes)} vùng được gán nhãn", "ground-truth"))
+
+        panes = st.columns(len(films), gap="small") if len(films) > 1 else [st.container(gap=None)]
+        for i, (pane, film) in enumerate(zip(panes, films)):
+            image, title, name, meta, export = film
             with pane:
                 with st.container(key=f"film_{i}", gap=None):
-                    if len(images) == 1:
-                        st.html(f'<span class="ll-tag"><i></i>{escape(title)}</span>')
+                    color = "ll-pred" if mode == MODES[2] and title != "Ground Truth" else ""
+                    st.html(f'<span class="ll-tag {color}"><i></i>{escape(title)}</span>')
                     st.image(image, channels="BGR" if image.ndim == 3 else "RGB",
                              width="stretch", output_format="PNG", alt=title)
                 with st.container(horizontal=True, vertical_alignment="center", gap="xsmall"):
-                    name = filename if mode == MODES[0] else method_label(methods[i])
-                    meta = f"{image.shape[1]} × {image.shape[0]} px"
-                    if mode == MODES[2]:
-                        meta = f"{results[i][2]} vùng vượt ngưỡng · {results[i][3]} ms"
                     st.html(f'<div class="ll-file"><strong>{escape(name)}</strong><span>{meta}</span></div>')
                     if st.button("", icon=":material/open_in_full:", key=f"zoom_{i}", help="Phóng to ảnh"):
                         expand_image(image, name)
                     st.download_button(
                         "", cv2.imencode(".png", image)[1].tobytes(),
-                        file_name=f"Lunglens-{methods[i].name}-{MODES.index(mode)}.png",
+                        file_name=f"Lunglens-{export}.png",
                         mime="image/png", key=f"save_{i}", on_click="ignore",
                         icon=":material/download:", help="Tải ảnh đang xem",
                     )
+        if overlay:
+            st.caption(f"Khung xanh: {len(boxes)} vùng được gán nhãn trong bộ dữ liệu RSNA.")
         if mode == MODES[2]:
-            if any(result[2] for result in results):
-                st.caption("Khung màu cam đánh dấu vùng nghi ngờ. Điểm bên cạnh là độ tin cậy của mô hình.")
-            else:
+            if split:
+                st.caption("Bên trái: dự đoán YOLO (cam). Bên phải: nhãn RSNA (xanh).")
+            if not any(results[index][2] for index in selected):
                 st.caption("Không có vùng nào vượt ngưỡng đã chọn. Kết quả này không loại trừ bệnh.")
+            elif not split:
+                st.caption("Khung màu cam đánh dấu vùng nghi ngờ. Điểm bên cạnh là độ tin cậy của mô hình.")
 
 
 def navigation():
@@ -140,7 +195,10 @@ def navigation():
             st.markdown(
                 "1. Dùng ảnh mẫu RSNA hoặc tải ảnh X-quang đã khử định danh.\n"
                 "2. Chọn phương pháp xử lý. Bật **So sánh** để thử hai phương pháp trên cùng ảnh.\n"
-                "3. Chọn **Phân tích ảnh**. Chuyển giữa ảnh gốc, ảnh sau xử lý và kết quả để đối chiếu."
+                "3. Chọn **Phân tích ảnh**. Chuyển giữa ảnh gốc, ảnh sau xử lý và kết quả để đối chiếu.\n"
+                "4. Với ảnh mẫu RSNA, **Kết quả** đặt dự đoán cạnh Ground Truth. "
+                "Chọn mã phương pháp để đổi dự đoán hoặc bật **Chồng khung Ground Truth** "
+                "để xem cả hai loại khung trên cùng ảnh."
             )
             st.caption("Ngưỡng thấp hơn có thể hiện thêm khung nhưng cũng tăng báo nhầm. "
                        "Sau khi thay đổi thiết lập, hãy bấm phân tích lại.")
@@ -194,7 +252,7 @@ def main():
             return
         raw = uploaded.getvalue() if uploaded is not None else SAMPLE.read_bytes()
         filename = uploaded.name if uploaded is not None else "Ảnh mẫu RSNA"
-        signature = (sha256(raw).digest(), methods, thresholds, device)
+        signature = (sha256(raw).digest(), uploaded is None, methods, thresholds, device)
         if st.session_state.get("signature") != signature:
             st.session_state.pop("results", None)
             st.session_state.signature = signature
@@ -213,7 +271,8 @@ def main():
                     ]
             except (OSError, RuntimeError, ValueError, KeyError, cv2.error):
                 st.error("Không thể phân tích. Kiểm tra trọng số, cấu hình và thiết bị trong Cài đặt.")
-        viewer(gray, filename, methods, st.session_state.get("results"))
+        boxes = sample_boxes(SAMPLE) if uploaded is None else None
+        viewer(gray, filename, methods, st.session_state.get("results"), boxes)
 
 
 if __name__ == "__main__":
